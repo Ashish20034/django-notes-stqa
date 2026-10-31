@@ -1,9 +1,28 @@
-# Local database files — do not commit
-data/
+# Local database files — never commit
+/data/
 
 # Environment secrets
 .env
+.env.*
 
-# Python cache files
+# Python cache
 __pycache__/
 *.py[cod]
+
+# Virtual environments
+.venv/
+.venv-ai/
+venv/
+
+# Generated AI reports
+/reports/*
+!/reports/.gitkeep
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
