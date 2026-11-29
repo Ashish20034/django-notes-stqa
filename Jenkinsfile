@@ -2,35 +2,47 @@
 @Library('Shared')_
 
 pipeline {
-    agent { label 'Ash' }
+    agent {
+        label 'Ash'
+    }
 
-    parameters {
-        booleanParam(
-            name: 'RUN_AI_FAILURE_TEST',
-            defaultValue: false,
-            description: 'Enable intentional failure for Gemini AI investigation demo'
-        )
+    options {
+        timestamps()
+        disableConcurrentBuilds()
     }
 
     stages {
-        stage("Code clone") {
+
+        stage('Code Checkout') {
             steps {
-                sh "whoami"
+                echo 'Checking out latest application code'
+                sh 'whoami'
+
                 clone(
-                    "https://github.com/Ashish20034/django-notes-stqa.git",
-                    "main"
+                    'https://github.com/Ashish20034/django-notes-stqa.git',
+                    'main'
                 )
             }
         }
 
-        stage("Code Build") {
+        stage('Docker Build') {
             steps {
-                dockerbuild("notes-app", "latest")
+                echo 'Building updated Django and React application'
+
+                dockerbuild('notes-app', 'latest')
             }
         }
 
-        stage("Test") {
+        stage('Docker Validation') {
             steps {
+                sh 'docker image inspect notes-app:latest'
+            }
+        }
+
+        stage('Django Tests') {
+            steps {
+                echo 'Running Django automated tests'
+
                 sh '''
                     docker run --rm notes-app:latest \
                     python manage.py test api \
@@ -39,72 +51,41 @@ pipeline {
             }
         }
 
-        stage("AI Failure Test") {
-            when {
-                expression {
-                    params.RUN_AI_FAILURE_TEST
-                }
-            }
+        stage('Push to DockerHub') {
             steps {
-                echo "Triggering intentional failure for Gemini investigation"
-                sh 'exit 1'
+                echo 'Pushing tested image to DockerHub'
+
+                dockerpush(
+                    'dockerHubCreds',
+                    'notes-app',
+                    'latest'
+                )
             }
         }
 
-        stage("Push to DockerHub") {
-            when {
-                expression {
-                    !params.RUN_AI_FAILURE_TEST
-                }
-            }
+        stage('Deploy') {
             steps {
-                dockerpush("dockerHubCreds", "notes-app", "latest")
-            }
-        }
+                echo 'Deploying updated application'
 
-        stage("Deploy") {
-            when {
-                expression {
-                    !params.RUN_AI_FAILURE_TEST
-                }
-            }
-            steps {
                 deploy()
             }
         }
+
     }
 
     post {
+        success {
+            echo 'CI/CD pipeline completed successfully!'
+            echo 'Application deployment completed.'
+        }
+
         failure {
-            script {
-                echo "Pipeline failed. Starting Gemini AI investigation."
-
-                sh '''
-                    mkdir -p reports
-
-                    if [ ! -f reports/combined-failure.log ]; then
-                        echo "Failure log was not collected by the pipeline." \
-                            > reports/combined-failure.log
-                    fi
-
-                    /home/ubuntu/.venv-ai/bin/python \
-                    ai_agent/investigate.py \
-                    --log reports/combined-failure.log \
-                    --reports reports \
-                    --stage "${FAILED_STAGE:-${STAGE_NAME:-Unknown}}" \
-                    --build "$BUILD_NUMBER"
-                '''
-            }
+            echo 'Pipeline failed.'
+            echo 'Deployment will not proceed after a failed stage.'
         }
 
         always {
-            archiveArtifacts(
-                artifacts: 'reports/**/*.md,reports/**/*.html,reports/*.log',
-                allowEmptyArchive: true,
-                fingerprint: true
-            )
-
-            echo "Pipeline execution completed."
+            echo 'Jenkins pipeline execution finished.'
         }
     }
 }
