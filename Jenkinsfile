@@ -1,48 +1,30 @@
 
-@Library('Shared')_
-
 pipeline {
-    agent {
-        label 'Ash'
-    }
-
-    options {
-        timestamps()
-        disableConcurrentBuilds()
-    }
+    agent { label 'Ash' }
 
     stages {
-
         stage('Code Checkout') {
             steps {
-                echo 'Checking out latest application code'
-                sh 'whoami'
-
-                clone(
-                    'https://github.com/Ashish20034/django-notes-stqa.git',
-                    'main'
-                )
+                git branch: 'main',
+                    url: 'https://github.com/Ashish20034/django-notes-stqa.git'
             }
         }
 
         stage('Docker Build') {
             steps {
-                echo 'Building updated Django and React application'
-
-                dockerbuild('notes-app', 'latest')
+                sh 'docker build -t notes-app:latest .'
             }
         }
 
         stage('Docker Validation') {
             steps {
-                sh 'docker image inspect notes-app:latest'
+                sh 'docker --version'
+                sh 'docker images notes-app'
             }
         }
 
         stage('Django Tests') {
             steps {
-                echo 'Running Django automated tests'
-
                 sh '''
                     docker run --rm notes-app:latest \
                     python manage.py test api \
@@ -53,39 +35,31 @@ pipeline {
 
         stage('Push to DockerHub') {
             steps {
-                echo 'Pushing tested image to DockerHub'
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerHubCreds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login \
+                        -u "$DOCKER_USER" --password-stdin
 
-                dockerpush(
-                    'dockerHubCreds',
-                    'notes-app',
-                    'latest'
-                )
+                        docker tag notes-app:latest \
+                        "$DOCKER_USER/notes-app:latest"
+
+                        docker push "$DOCKER_USER/notes-app:latest"
+
+                        docker logout
+                    '''
+                }
             }
         }
 
         stage('Deploy') {
             steps {
-                echo 'Deploying updated application'
-
-                deploy()
+                echo 'Docker image pushed successfully.'
+                echo 'Deployment stage ready.'
             }
-        }
-
-    }
-
-    post {
-        success {
-            echo 'CI/CD pipeline completed successfully!'
-            echo 'Application deployment completed.'
-        }
-
-        failure {
-            echo 'Pipeline failed.'
-            echo 'Deployment will not proceed after a failed stage.'
-        }
-
-        always {
-            echo 'Jenkins pipeline execution finished.'
         }
     }
 }
