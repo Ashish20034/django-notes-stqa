@@ -14,13 +14,13 @@ class NoteAPITestCase(TestCase):
             body="Test note for STQA"
         )
 
-    # Test 1: Get API routes - INTENTIONAL FAILURE
+    # Test 1: Get API routes
     def test_get_routes(self):
         response = self.client.get("/api/")
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_201_CREATED
+            status.HTTP_200_OK
         )
         self.assertIsInstance(response.data, list)
 
